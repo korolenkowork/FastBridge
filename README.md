@@ -69,7 +69,8 @@ Both screenshots are real responses from
 Each framework has its own subpackage; nothing framework-specific leaks into the others.
 
 ```python
-from fastbridge.fastapi import bridge  # FastAPI and plain Starlette
+from fastbridge.fastapi import bridge  # FastAPI
+from fastbridge.starlette import bridge  # plain Starlette
 from fastbridge.litestar import bridge  # Litestar
 
 bridge(app)

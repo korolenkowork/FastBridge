@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TypeVar
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from ..executor import invoke
+from ..ir import ToolSpec
+from ..protocols import FORWARD_HEADERS, is_json_content_type, mcp_handle, utcp_manual
+from .discovery import discover
+
+AppT = TypeVar("AppT", bound=Starlette)
+
+DiscoverFn = Callable[..., list[ToolSpec]]
+
+
+def install(
+    app: AppT,
+    discover_fn: DiscoverFn,
+    *,
+    mode: str = "all",
+    mcp_path: str = "/mcp",
+    utcp_path: str = "/utcp",
+) -> AppT:
+    """Add the MCP and UTCP routes to a Starlette-based app, finding tools with ``discover_fn``.
+
+    This is what :func:`bridge` calls, and what frameworks built on Starlette (such as
+    FastAPI) call with their own ``discover_fn``. It is not part of the public API for
+    applications.
+
+    Args:
+        app: The application to bridge.
+        discover_fn: ``discover_fn(app, mode=..., exclude_paths=...)`` returning tools.
+        mode: ``"all"`` or ``"opt-in"``.
+        mcp_path: Where to serve the MCP endpoint.
+        utcp_path: Where to serve the UTCP manual.
+
+    Returns:
+        ``app``.
+
+    Raises:
+        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``.
+    """
+    if mode not in ("all", "opt-in"):
+        raise ValueError("mode must be 'all' or 'opt-in'")
+    own = {mcp_path, utcp_path}
+
+    def tools() -> list[ToolSpec]:
+        return discover_fn(app, mode=mode, exclude_paths=own)
+
+    async def utcp(request: Request):
+        return JSONResponse(utcp_manual(tools(), str(request.base_url)))
+
+    async def mcp(request: Request):
+        if not is_json_content_type(request.headers.get("content-type", "")):
+            return JSONResponse({"error": "Content-Type must be application/json"}, 415)
+        try:
+            msg = await request.json()
+        except ValueError:
+            return JSONResponse(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, 400
+            )
+        fwd = {k: v for k, v in request.headers.items() if k in FORWARD_HEADERS}
+
+        async def call(tool, args):
+            return await invoke(app, tool, args, fwd)
+
+        reply = await mcp_handle(tools(), msg, call)
+        return Response(status_code=202) if reply is None else JSONResponse(reply)
+
+    app.router.routes.append(Route(utcp_path, utcp, methods=["GET"], include_in_schema=False))
+    app.router.routes.append(Route(mcp_path, mcp, methods=["POST"], include_in_schema=False))
+    return app
+
+
+def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: str = "/utcp") -> AppT:
+    """Add `/mcp` and `/utcp` to a plain Starlette app.
+
+    Discovery is lazy (it runs on every request), so routes added after this call
+    are exposed too. Schemas are inferred from the routes; for a FastAPI app use
+    :func:`fastbridge.fastapi.bridge`, which reads FastAPI's OpenAPI schema instead.
+
+    Args:
+        app: The Starlette application to bridge.
+        mode: ``"all"`` exposes every route except those marked ``@hidden``.
+            ``"opt-in"`` exposes only routes marked ``@tool``.
+        mcp_path: Where to serve the MCP endpoint (``POST``).
+        utcp_path: Where to serve the UTCP manual (``GET``).
+
+    Returns:
+        ``app``, so the call can be chained.
+
+    Raises:
+        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``.
+
+    Example:
+        ```python
+        from fastbridge.starlette import bridge
+        bridge(app)
+        ```
+    """
+    return install(app, discover, mode=mode, mcp_path=mcp_path, utcp_path=utcp_path)

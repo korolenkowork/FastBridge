@@ -61,7 +61,8 @@ compose with any other decorator.
 
 | | Mark with | Select the mode |
 |---|---|---|
-| FastAPI / Starlette | `@tool`, `@hidden` under `@app.get(...)` | `bridge(app, mode="opt-in")` |
+| FastAPI | `@tool`, `@hidden` under `@app.get(...)` | `bridge(app, mode="opt-in")` |
+| Starlette | `@tool`, `@hidden` on the endpoint function | `bridge(app, mode="opt-in")` |
 | Litestar | `@tool`, `@hidden` under `@get(...)` | `bridge(app, mode="opt-in")` |
 | Django | `@tool`, `@hidden` on the view (function, or the class for class-based views) | `FASTBRIDGE = {"mode": "opt-in"}` |
 

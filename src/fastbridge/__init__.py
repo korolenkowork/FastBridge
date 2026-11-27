@@ -3,7 +3,8 @@
 This package is framework-neutral and only holds the markers. Each framework
 adapter lives in its own subpackage and is imported explicitly:
 
-- ``fastbridge.fastapi`` (also plain Starlette)
+- ``fastbridge.starlette``
+- ``fastbridge.fastapi`` (built on the Starlette adapter, adds OpenAPI schemas)
 - ``fastbridge.django``
 - ``fastbridge.litestar``
 """

@@ -56,7 +56,8 @@ def test_core_imports_no_web_framework():
 @pytest.mark.parametrize(
     ("adapter", "needs", "must_not_load"),
     [
-        ("fastbridge.fastapi", "starlette", ("django", "litestar")),
+        ("fastbridge.starlette", "starlette", ("django", "litestar", "fastapi")),
+        ("fastbridge.fastapi", "fastapi", ("django", "litestar")),
         ("fastbridge.litestar", "litestar", ("django", "starlette", "fastapi")),
     ],
 )

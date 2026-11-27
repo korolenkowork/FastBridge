@@ -205,3 +205,24 @@ def test_nested_routers_with_prefixes_are_discovered():
 
 def by_name_url(manual, name):
     return tool_by_name(manual, name)["tool_call_template"]["url"]
+
+
+def test_the_starlette_adapter_on_a_fastapi_app_infers_instead_of_reading_openapi():
+    """The two adapters differ exactly where the docs say: declared vs inferred inputs."""
+    from fastbridge.starlette import bridge as starlette_bridge
+
+    def build(bridge_fn):
+        app = FastAPI()
+
+        @app.get("/items/{item_id}")
+        def get_item(item_id: int, verbose: bool = False):
+            """Fetch an item."""
+            return {"id": item_id}
+
+        return TestClient(bridge_fn(app))
+
+    declared = tool_by_name(build(bridge).get("/utcp").json(), "get_item")["inputs"]["properties"]
+    inferred = tool_by_name(build(starlette_bridge).get("/utcp").json(), "get_item")["inputs"]["properties"]
+    assert declared["item_id"]["type"] == "integer"
+    assert "verbose" in declared  # read from OpenAPI
+    assert "verbose" not in inferred  # not knowable from the route alone

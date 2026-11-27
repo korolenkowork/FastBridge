@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `fastbridge.starlette`: the generic Starlette adapter now has its own entry point,
+  `from fastbridge.starlette import bridge`.
+
+### Changed
+
+- `fastbridge.fastapi` is now a thin layer over the Starlette adapter. It supplies only
+  what FastAPI adds: OpenAPI schemas and `include_router` support. Behaviour is
+  unchanged, and `from fastbridge.fastapi import bridge` keeps working for plain
+  Starlette apps as it did in 0.1.0.
+
+### Fixed
+
+- FastAPI 0.165 and newer keep routers added with `include_router` in a lazy wrapper
+  instead of flattening them, so those routes were not discovered. They are now.
+
 ## [0.1.0] - 2026-11-27
 
 First release.

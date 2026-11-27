@@ -22,10 +22,13 @@ framework:
 
 | Framework | How routes are found | Where schemas come from |
 |---|---|---|
-| FastAPI | walks `app.routes` | `app.openapi()` |
+| FastAPI | walks `app.routes`, including `include_router` | `app.openapi()` |
 | Starlette | walks `app.routes`, including `Mount` | inferred from the route |
 | Litestar | walks route handlers | the app's generated OpenAPI |
 | Django | walks the URL resolver | inferred from the URL pattern |
+
+The FastAPI adapter is the Starlette adapter plus those two FastAPI-only pieces, so
+the route walking is shared.
 
 OpenAPI references (`$ref`) are inlined, so a Pydantic model or dataclass body
 arrives as a plain object schema rather than a pointer the model cannot follow.

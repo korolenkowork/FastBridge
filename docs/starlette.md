@@ -4,13 +4,13 @@
 pip install "fastbridge[starlette]"
 ```
 
-Plain Starlette apps use the same adapter as FastAPI, imported from the same place:
+Plain Starlette apps have their own entry point:
 
 ```python
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
-from fastbridge.fastapi import bridge
+from fastbridge.starlette import bridge
 
 
 async def get_item(request):
@@ -59,6 +59,18 @@ cannot be inspected ahead of time. So:
 Give each `Route` an explicit `name=`. Without one, Starlette uses the function
 name, which is fine until two routes share a function; collisions fall back to a
 slug such as `get_api_ping`.
+
+## FastAPI apps
+
+FastAPI is built on Starlette, so `fastbridge.starlette.bridge` also accepts a FastAPI
+app, but it then infers inputs from the routes and **ignores FastAPI's OpenAPI schema**,
+so query parameters and bodies become free-form. For a FastAPI app use
+[`fastbridge.fastapi.bridge`](fastapi.md), which reads the schema.
+
+!!! note "Existing code keeps working"
+    Version 0.1.0 documented `from fastbridge.fastapi import bridge` for plain Starlette
+    apps too. That import still works for them, with the same behaviour as
+    `fastbridge.starlette.bridge`.
 
 ## Tested against
 

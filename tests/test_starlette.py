@@ -7,7 +7,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 from starlette.testclient import TestClient
 
-from fastbridge.fastapi import bridge
+from fastbridge.starlette import bridge
 
 
 def rpc(client, method, params=None, id=1, **kw):
@@ -69,3 +69,17 @@ def test_plain_starlette_accepts_free_form_query():
     assert "query" in rpc(c, "tools/list")["result"]["tools"][0]["inputSchema"]["properties"]
     r = rpc(c, "tools/call", {"name": "search", "arguments": {"query": {"q": "hi"}}})["result"]
     assert r["structuredContent"] == {"q": "hi"}
+
+
+def test_the_fastapi_entry_point_still_works_on_plain_starlette():
+    """0.1.0 documented ``fastbridge.fastapi.bridge`` for Starlette too; that must keep working,
+    and without FastAPI installed."""
+    from fastbridge.fastapi import bridge as fastapi_bridge
+
+    async def ping(request):
+        """Ping."""
+        return JSONResponse({"pong": True})
+
+    c = TestClient(fastapi_bridge(Starlette(routes=[Route("/ping", ping, name="ping")])))
+    assert [t["name"] for t in c.get("/utcp").json()["tools"]] == ["ping"]
+    assert rpc(c, "tools/call", {"name": "ping"})["result"]["structuredContent"] == {"pong": True}

@@ -15,6 +15,12 @@ bridge(app)
 FastAPI is the best-covered framework, because it publishes a full OpenAPI schema
 and FastBridge reads it.
 
+`fastbridge.fastapi` is a thin layer over the [Starlette adapter](starlette.md): the
+route walking is Starlette's, and this package adds the two things only FastAPI has,
+**OpenAPI schemas** and **routers added with `include_router`**. On a FastAPI app,
+use this entry point rather than `fastbridge.starlette.bridge`, which would ignore the
+schema.
+
 ## What comes from OpenAPI
 
 | | Source |

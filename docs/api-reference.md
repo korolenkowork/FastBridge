@@ -4,9 +4,13 @@
 
 ::: fastbridge.decorators
 
-## FastAPI and Starlette
+## FastAPI
 
 ::: fastbridge.fastapi.bridge.bridge
+
+## Starlette
+
+::: fastbridge.starlette.bridge.bridge
 
 ## Litestar
 

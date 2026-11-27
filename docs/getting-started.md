@@ -55,7 +55,7 @@ Python 3.10 or newer. The tested range of each framework is in
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Route
-    from fastbridge.fastapi import bridge
+    from fastbridge.starlette import bridge
 
 
     async def get_item(request):
