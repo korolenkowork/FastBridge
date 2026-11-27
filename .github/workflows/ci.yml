@@ -1,0 +1,248 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, so the `upstream` job reports a breaking release from a framework
+    # within days rather than at the next release.
+    - cron: "0 6 * * 1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  POETRY_VERSION: "2.1.3"
+  # The highest versions the suite has actually been run against. Bump these
+  # together with the table in docs/compatibility.md when the `upstream` job
+  # reports a newer release passing.
+  CEILING_STARLETTE: "1.10.0"
+  CEILING_FASTAPI: "0.165.0"
+  CEILING_DJANGO: "6.1.3"
+  CEILING_LITESTAR: "2.25.0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==$POETRY_VERSION
+      - run: poetry install --with dev
+      - name: Ruff (lint)
+        run: poetry run ruff check .
+      - name: Ruff (format)
+        run: poetry run ruff format --check .
+      - name: Mypy
+        run: poetry run mypy
+
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          # Spot-check other platforms on one interpreter rather than the grid.
+          - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Poetry
+        run: pipx install poetry==$POETRY_VERSION
+        shell: bash
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: poetry install --with dev
+      - name: Pytest
+        run: poetry run pytest --cov --cov-report=xml -q
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  floor:
+    # The other end of the supported range: the exact minimums promised in
+    # pyproject.toml and docs/compatibility.md, one framework at a time.
+    name: floor (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: starlette 0.36.3 + fastapi 0.110
+            python-version: "3.12"
+            pins: '"starlette==0.36.3" "fastapi==0.110.0" "httpx<0.28"'
+            watch: "starlette|fastapi"
+          - name: django 4.2
+            python-version: "3.12"
+            pins: '"django==4.2.*"'
+            watch: "django"
+          - name: litestar 2.4
+            python-version: "3.12"
+            # Litestar's old TestClient uses the httpx `app=` shortcut that
+            # httpx removed in 0.28.
+            pins: '"litestar==2.4.0" "httpx<0.28"'
+            watch: "litestar"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e . pytest tomli pyyaml ${{ matrix.pins }}
+      - name: Confirm the pins actually took
+        run: pip list | grep -iE "^(${{ matrix.watch }}) "
+      - run: pytest -q
+
+  ceiling:
+    # The newest versions the suite has run against, frozen. `test` above
+    # resolves whatever is current, which is what catches breakage early; this
+    # job asserts that the exact combination promised in docs/compatibility.md
+    # keeps working, so the documented ceiling can never drift from reality.
+    name: ceiling (frozen newest tested)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -e . pytest pyyaml httpx2
+      - name: Freeze the frameworks
+        run: |
+          pip install \
+            "starlette==${CEILING_STARLETTE}" \
+            "fastapi==${CEILING_FASTAPI}" \
+            "django==${CEILING_DJANGO}" \
+            "litestar==${CEILING_LITESTAR}"
+      - name: Confirm the pins actually took
+        run: |
+          pip list | grep -iE "^(starlette|fastapi|django|litestar) "
+          python - <<'PY'
+          import importlib.metadata as md, os, sys
+          for pkg in ("starlette", "fastapi", "django", "litestar"):
+              want, got = os.environ[f"CEILING_{pkg.upper()}"], md.version(pkg)
+              if want != got:
+                  sys.exit(f"{pkg}: pinned {want} but resolved {got}")
+          print("pins verified")
+          PY
+      - run: pytest -q
+
+  isolation:
+    # Guards the claim that every framework is optional: each adapter must work
+    # with only its own framework installed, and the core must import none.
+    name: isolation (${{ matrix.extra }} only)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `allowed` is every framework this extra is permitted to bring in.
+          # FastAPI is built on Starlette, so it legitimately brings both.
+          - extra: starlette
+            allowed: "starlette"
+            tests: tests/test_starlette.py
+          - extra: fastapi
+            allowed: "starlette fastapi"
+            tests: tests/test_fastapi.py
+          - extra: django
+            allowed: "django"
+            tests: tests/test_django.py
+          - extra: litestar
+            allowed: "litestar"
+            tests: tests/test_litestar.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # httpx2 backs Starlette's TestClient from 1.0 onward.
+      - run: pip install -e ".[${{ matrix.extra }}]" pytest pyyaml httpx2
+      - name: Assert no other framework came along
+        run: |
+          for pkg in starlette fastapi django litestar; do
+            case " ${{ matrix.allowed }} " in *" $pkg "*) continue ;; esac
+            if pip show "$pkg" >/dev/null 2>&1; then
+              echo "::error::$pkg is installed but fastbridge[${{ matrix.extra }}] must not need it"
+              exit 1
+            fi
+          done
+      - name: The core imports no framework
+        run: python -c "import fastbridge, fastbridge.protocols, sys; assert not [m for m in ('starlette','fastapi','django','litestar') if m in sys.modules]"
+      - name: Run this framework's tests
+        run: pytest -q ${{ matrix.tests }} tests/test_package.py
+
+  clients:
+    # The unit tests parse our own output. This proves real clients accept it,
+    # on both the 1.x and 2.x lines of the MCP SDK, which renamed its transport.
+    name: real clients (${{ matrix.mcp }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mcp: ["mcp<2", "mcp>=2"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[fastapi]" pytest uvicorn utcp utcp-http "${{ matrix.mcp }}"
+      - run: pip list | grep -iE "^(mcp|utcp|utcp-http|fastapi|starlette) "
+      - run: pytest -q tests/test_real_clients.py
+
+  upstream:
+    # Non-blocking early warning. Runs against whatever PyPI serves today and
+    # reports when the frozen ceiling has fallen behind, so the bump is a
+    # deliberate change with a passing run behind it rather than a surprise.
+    name: upstream (latest, non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -e ".[fastapi,django,litestar]" pytest pyyaml httpx2
+      - name: Upgrade to the latest releases
+        run: pip install --upgrade starlette fastapi django litestar
+      - name: Report drift from the frozen ceiling
+        run: |
+          for pkg in starlette fastapi django litestar; do
+            latest=$(python -c "import importlib.metadata as m; print(m.version('$pkg'))")
+            var="CEILING_$(echo $pkg | tr a-z A-Z)"
+            echo "$pkg: latest $latest, frozen ${!var}"
+            if [ "$latest" != "${!var}" ]; then
+              echo "::warning::$pkg $latest is newer than the frozen ceiling ${!var}. If this job's tests passed, bump $var in ci.yml and the table in docs/compatibility.md."
+            fi
+          done
+      - run: pytest -q
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: pipx install poetry==$POETRY_VERSION
+      - run: poetry build
+      - name: Check metadata
+        run: |
+          pipx install twine
+          twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

@@ -1,0 +1,15 @@
+"""FastBridge: expose web endpoints as MCP and UTCP tools.
+
+This package is framework-neutral and only holds the markers. Each framework
+adapter lives in its own subpackage and is imported explicitly:
+
+- ``fastbridge.fastapi`` (also plain Starlette)
+- ``fastbridge.django``
+- ``fastbridge.litestar``
+"""
+
+from .decorators import hidden, tool
+
+__version__ = "0.1.0"
+
+__all__ = ["__version__", "hidden", "tool"]

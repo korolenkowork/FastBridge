@@ -1,0 +1,150 @@
+[project]
+name = "fastbridge"
+version = "0.1.0"
+description = "Expose FastAPI, Starlette, Django and Litestar endpoints as MCP and UTCP tools with one line."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "korolenkowork" }]
+keywords = [
+    "mcp",
+    "utcp",
+    "model-context-protocol",
+    "llm",
+    "agents",
+    "tools",
+    "fastapi",
+    "starlette",
+    "django",
+    "litestar",
+    "openapi",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Framework :: AsyncIO",
+    "Framework :: Django",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+# The core is framework-neutral: it only needs an HTTP client to dispatch tool
+# calls. Every web framework is an extra, so installing fastbridge never drags
+# in a framework you do not use.
+dependencies = ["httpx>=0.27"]
+
+[project.optional-dependencies]
+# Floors are verified in CI by running the full suite against exactly these
+# versions (the `floor` job); see docs/compatibility.md.
+starlette = ["starlette>=0.36.3"]
+fastapi = ["fastapi>=0.110"]
+django = ["django>=4.2"]
+# Litestar declares Python <4.0; the marker lets Poetry resolve the open-ended
+# requires-python above without capping it for everyone else.
+litestar = ["litestar>=2.4; python_version < '4.0'"]
+
+[project.urls]
+Homepage = "https://github.com/korolenkowork/FastBridge"
+Documentation = "https://korolenkowork.github.io/FastBridge/"
+Repository = "https://github.com/korolenkowork/FastBridge"
+Changelog = "https://github.com/korolenkowork/FastBridge/blob/main/CHANGELOG.md"
+Issues = "https://github.com/korolenkowork/FastBridge/issues"
+
+# ---------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+# Poetry 2.x reads the standard [project] table above; this section only holds
+# what PEP 621 has no field for.
+packages = [{ include = "fastbridge", from = "src" }]
+include = [{ path = "tests", format = "sdist" }]
+
+# ---------------------------------------------------------------------------
+# Development dependencies (poetry install --with dev,docs)
+# ---------------------------------------------------------------------------
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8.0"
+pytest-cov = ">=5.0"
+fastapi = ">=0.110"
+django = ">=4.2"
+litestar = { version = ">=2.4", python = "<4.0" }
+ruff = ">=0.6"
+mypy = ">=1.11"
+# Starlette's TestClient uses httpx below 1.0 and httpx2 from 1.0 onward;
+# installing both lets the CI matrix cover the whole supported range.
+httpx2 = { version = ">=0.1", python = ">=3.10" }
+# Real protocol clients, for tests/test_real_clients.py. The tests skip when
+# these are absent, and the library itself never imports them.
+mcp = ">=1.0"
+utcp = ">=1.0"
+utcp-http = ">=1.0"
+uvicorn = ">=0.30"
+# tomllib arrived in 3.11; the tests read pyproject.toml on 3.10 too.
+tomli = { version = ">=2.0", python = "<3.11" }
+pyyaml = ">=6.0"
+
+[tool.poetry.group.docs.dependencies]
+# Capped below 2.0: that release removes the plugin system outright, which
+# would take mkdocstrings and the Material theme with it.
+mkdocs = ">=1.6,<2.0"
+mkdocs-material = ">=9.5,<10.0"
+mkdocstrings = { version = ">=0.26", extras = ["python"] }
+
+# ---------------------------------------------------------------------------
+# Tooling
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+
+[tool.coverage.run]
+source = ["fastbridge"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+src = ["src", "tests"]
+extend-exclude = ["site"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PIE", "RET", "RUF", "PT"]
+ignore = [
+    "RUF012",  # class-level mutable defaults are not used for shared state here.
+    "RET504",  # a named variable before return often reads better.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B008", "PT011", "PT018", "E501"]
+"examples/*" = ["B008", "E501"]
+"scripts/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src"]
+check_untyped_defs = true
+warn_unreachable = true
+warn_unused_ignores = true
+# The frameworks are optional, so any of them may be absent when type checking.
+ignore_missing_imports = true
