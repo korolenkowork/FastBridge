@@ -16,8 +16,10 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.test import RequestFactory
 
+from ..codemode import check_code_mode
 from ..executor import ToolError, fill_path, split_args
 from ..protocols import FORWARD_HEADERS, is_json_content_type, mcp_handle, utcp_manual
+from ..selection import check_mode, normalize_patterns, select
 from .discovery import discover_django
 
 
@@ -28,8 +30,12 @@ class BridgeMiddleware:
     ``INSTALLED_APPS``. Add it to ``MIDDLEWARE`` yourself only if you need to
     control its position; it is async-only and Django adapts it for WSGI.
 
-    Configure it with the ``FASTBRIDGE`` setting (``mode``, ``mcp_path``,
-    ``utcp_path``).
+    Configure it with the ``FASTBRIDGE`` setting: ``mode``, ``include``,
+    ``exclude``, ``code_mode``, ``mcp_path`` and ``utcp_path``. The first four
+    mean what they do for the other frameworks' ``bridge()``.
+
+    Raises:
+        ValueError: At startup, if ``mode`` or ``code_mode`` has an invalid value.
     """
 
     sync_capable = False  # Django adapts it for WSGI automatically
@@ -40,11 +46,17 @@ class BridgeMiddleware:
         markcoroutinefunction(self)
         cfg = getattr(settings, "FASTBRIDGE", {})
         self.mode = cfg.get("mode", "all")
+        self.include = normalize_patterns(cfg.get("include"))
+        self.exclude = normalize_patterns(cfg.get("exclude"))
+        self.code_mode = cfg.get("code_mode", False)
+        check_mode(self.mode)
+        check_code_mode(self.code_mode)
         self.mcp_path = cfg.get("mcp_path", "/mcp")
         self.utcp_path = cfg.get("utcp_path", "/utcp")
 
     def _tools(self):
-        return discover_django(mode=self.mode, exclude_paths={self.mcp_path, self.utcp_path})
+        found = discover_django(mode="all", exclude_paths={self.mcp_path, self.utcp_path})
+        return select(found, mode=self.mode, include=self.include, exclude=self.exclude)
 
     async def __call__(self, request):
         if request.path == self.utcp_path and request.method == "GET":
@@ -70,7 +82,7 @@ class BridgeMiddleware:
         async def call(tool, args):
             return await self._call(tool, args, fwd, host)
 
-        reply = await mcp_handle(self._tools(), msg, call)
+        reply = await mcp_handle(self._tools(), msg, call, code_mode=self.code_mode)
         return HttpResponse(status=202) if reply is None else JsonResponse(reply)
 
     async def _call(self, tool, args, fwd, host):

@@ -42,7 +42,8 @@ def discover(app, *, mode: str = "all", exclude_paths: Collection[str] = ()) -> 
                 continue
             if getattr(fn, "__fastbridge_hidden__", False):
                 continue
-            if mode == "opt-in" and not getattr(fn, "__fastbridge__", False):
+            marked = bool(getattr(fn, "__fastbridge__", False))
+            if mode == "opt-in" and not marked:
                 continue
 
             op = paths.get(route.path_format, {}).get(method.lower())
@@ -61,5 +62,7 @@ def discover(app, *, mode: str = "all", exclude_paths: Collection[str] = ()) -> 
             if not name or name in seen:
                 name = slug(method, route.path_format)
             seen.add(name)
-            tools.append(ToolSpec(name, doc, method, route.path_format, params, body, req, free_query=op is None))
+            tools.append(
+                ToolSpec(name, doc, method, route.path_format, params, body, req, free_query=op is None, marked=marked)
+            )
     return tools

@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from . import __version__
+from .codemode import RUN_TOOL, SEARCH_TOOL, CodeError, Limits, meta_tools, run_code, search
 from .executor import ToolError
 from .ir import ToolSpec
 
@@ -59,7 +60,37 @@ def _err(id_, code, message):
     return {"jsonrpc": "2.0", "id": id_, "error": {"code": code, "message": message}}
 
 
-async def mcp_handle(tools: list[ToolSpec], msg: dict, call: Callable[[ToolSpec, dict], Awaitable[Any]]) -> dict | None:
+def _text_result(payload: Any, is_error: bool = False) -> dict:
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    result: dict = {"content": [{"type": "text", "text": text}], "isError": is_error}
+    if isinstance(payload, dict) and not is_error:
+        result["structuredContent"] = payload
+    return result
+
+
+async def _code_mode_call(name: str, args: dict, tools: list[ToolSpec], call, limits: Limits | None) -> dict:
+    if name == SEARCH_TOOL:
+        limit = args.get("limit", 20)
+        found = search(tools, str(args.get("query") or ""), limit if isinstance(limit, int) else 20)
+        return _text_result({"tools": found})
+    code = args.get("code")
+    if not isinstance(code, str):
+        return _text_result("Error: 'code' must be a string", True)
+    try:
+        return _text_result(await run_code(code, tools, call, limits))
+    except CodeError as e:
+        where = f" (line {e.line})" if e.line else ""
+        return _text_result(f"Error{where}: {e.message}", True)
+
+
+async def mcp_handle(
+    tools: list[ToolSpec],
+    msg: dict,
+    call: Callable[[ToolSpec, dict], Awaitable[Any]],
+    *,
+    code_mode: bool | str = False,
+    limits: Limits | None = None,
+) -> dict | None:
     """Handle one MCP JSON-RPC message.
 
     Supports ``initialize``, ``ping``, ``tools/list`` and ``tools/call``.
@@ -70,6 +101,11 @@ async def mcp_handle(tools: list[ToolSpec], msg: dict, call: Callable[[ToolSpec,
         call: Async ``call(tool, args)`` supplied by the framework adapter. It
             returns the endpoint's decoded response and raises
             :class:`~fastbridge.executor.ToolError` on an HTTP error.
+        code_mode: ``False`` serves the tools as they are. ``True`` also adds the
+            Code Mode tools ``fastbridge_search`` and ``fastbridge_run_code``.
+            ``"only"`` serves just those two; endpoints are then reachable only
+            from inside a script. See :mod:`fastbridge.codemode`.
+        limits: Resource limits for Code Mode scripts.
 
     Returns:
         The JSON-RPC response, or ``None`` for a notification.
@@ -92,27 +128,25 @@ async def mcp_handle(tools: list[ToolSpec], msg: dict, call: Callable[[ToolSpec,
     if method == "ping":
         return {"jsonrpc": "2.0", "id": id_, "result": {}}
     if method == "tools/list":
-        return {
-            "jsonrpc": "2.0",
-            "id": id_,
-            "result": {
-                "tools": [
-                    {"name": t.name, "description": t.description, "inputSchema": t.input_schema()} for t in tools
-                ]
-            },
-        }
+        listed = (
+            []
+            if code_mode == "only"
+            else [{"name": t.name, "description": t.description, "inputSchema": t.input_schema()} for t in tools]
+        )
+        if code_mode:
+            listed += meta_tools(tools)
+        return {"jsonrpc": "2.0", "id": id_, "result": {"tools": listed}}
     if method == "tools/call":
-        by_name = {t.name: t for t in tools}
-        tool = by_name.get(str(params.get("name")))
+        name = str(params.get("name"))
+        args = params.get("arguments") or {}
+        if code_mode and name in (SEARCH_TOOL, RUN_TOOL):
+            return {"jsonrpc": "2.0", "id": id_, "result": await _code_mode_call(name, args, tools, call, limits)}
+        tool = None if code_mode == "only" else {t.name: t for t in tools}.get(name)
         if tool is None:
-            return _err(id_, -32602, f"Unknown tool: {params.get('name')}")
+            return _err(id_, -32602, f"Unknown tool: {name}")
         try:
-            payload, is_error = await call(tool, params.get("arguments") or {}), False
+            result = _text_result(await call(tool, args))
         except ToolError as e:  # tool-level failure, not protocol failure
-            payload, is_error = {"status": e.status, "error": e.payload}, True
-        text = payload if isinstance(payload, str) else json.dumps(payload)
-        result = {"content": [{"type": "text", "text": text}], "isError": is_error}
-        if isinstance(payload, dict) and not is_error:
-            result["structuredContent"] = payload
+            result = _text_result({"status": e.status, "error": e.payload}, True)
         return {"jsonrpc": "2.0", "id": id_, "result": result}
     return _err(id_, -32601, f"Method not found: {method}")

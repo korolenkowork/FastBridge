@@ -8,11 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `exclude=` and `include=` on every `bridge()` (and `FASTBRIDGE["exclude"]` /
+  `["include"]` for Django): switch endpoints off, or on in `opt-in` mode, by
+  tool name, path or `"METHOD /path"` glob, without touching the endpoint. Both modes
+  work with them; `@hidden` and `exclude` always win.
+- Code Mode, `code_mode=True` or `"only"`: MCP offers `fastbridge_search` and
+  `fastbridge_run_code`, so a model can run one script that calls many endpoints. The
+  script runs in a restricted interpreter with step, call, size and time limits. See
+  [Code Mode](https://korolenkowork.github.io/FastBridge/code-mode/).
 - `fastbridge.starlette`: the generic Starlette adapter now has its own entry point,
   `from fastbridge.starlette import bridge`.
 
 ### Changed
 
+- `mode` is now applied after discovery, in one place (`fastbridge.selection`), instead of
+  inside each framework's discovery. Behaviour is unchanged.
 - `fastbridge.fastapi` is now a thin layer over the Starlette adapter. It supplies only
   what FastAPI adds: OpenAPI schemas and `include_router` support. Behaviour is
   unchanged, and `from fastbridge.fastapi import bridge` keeps working for plain

@@ -34,8 +34,12 @@ network or proxy layer, or serve them on an internal-only app.
 ## Decide what is exposed
 
 `mode="all"` makes every route a tool, including `DELETE` and other state-changing
-routes. Use [`mode="opt-in"`](exposure.md) for anything real, and `@hidden` to
-keep a specific endpoint out regardless.
+routes. Use [`mode="opt-in"`](exposure.md) for anything real, and `@hidden` or
+`exclude=[...]` to keep a specific endpoint out regardless.
+
+[Code Mode](code-mode.md) does not widen what is exposed (scripts call exactly the
+endpoints `tools/list` would show, with the caller's credentials), but it makes
+calling many of them in a row trivial. Exclude anything a model must not loop over.
 
 An endpoint that is safe to call from a person in a browser is not automatically
 safe to hand to a model that might call it repeatedly or with unexpected

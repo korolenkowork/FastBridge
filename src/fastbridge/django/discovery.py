@@ -77,7 +77,8 @@ def discover_django(*, mode: str = "all", exclude_paths: Collection[str] = (), u
         marked = [t for t in _targets(cb) if t is not None]
         if any(getattr(t, "__fastbridge_hidden__", False) for t in marked):
             continue
-        if mode == "opt-in" and not any(getattr(t, "__fastbridge__", False) for t in marked):
+        is_marked = any(getattr(t, "__fastbridge__", False) for t in marked)
+        if mode == "opt-in" and not is_marked:
             continue
         params = [
             Param(
@@ -102,5 +103,9 @@ def discover_django(*, mode: str = "all", exclude_paths: Collection[str] = (), u
             body = {"type": "object", "description": "JSON request body"} if method in _BODY else None
             # A direct (UTCP) call to an unsafe-method view is rejected by CSRF unless the view is csrf_exempt.
             direct = not (csrf_on and method not in _SAFE and not any(getattr(t, "csrf_exempt", False) for t in marked))
-            tools.append(ToolSpec(name, doc, method, full, list(params), body, free_query=True, utcp_callable=direct))
+            tools.append(
+                ToolSpec(
+                    name, doc, method, full, list(params), body, free_query=True, utcp_callable=direct, marked=is_marked
+                )
+            )
     return tools

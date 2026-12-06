@@ -22,6 +22,18 @@
 
 ::: fastbridge.django.apps.FastBridgeConfig
 
+## Selection
+
+::: fastbridge.selection
+
+## Code Mode
+
+::: fastbridge.codemode.run_code
+
+::: fastbridge.codemode.Limits
+
+::: fastbridge.codemode.CodeError
+
 ## Tool description
 
 ::: fastbridge.ir

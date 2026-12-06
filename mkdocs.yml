@@ -33,6 +33,7 @@ nav:
   - Guide:
       - How it works: how-it-works.md
       - Choosing what is exposed: exposure.md
+      - Code Mode: code-mode.md
       - MCP and UTCP: protocols.md
       - Security: security.md
       - Testing: testing.md

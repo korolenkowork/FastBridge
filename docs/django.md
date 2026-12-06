@@ -30,12 +30,15 @@ MIDDLEWARE = [
 ```python
 FASTBRIDGE = {
     "mode": "all",  # or "opt-in"
+    "exclude": ["DELETE *", "/internal/*"],  # patterns: see "Choosing what is exposed"
+    "include": [],  # patterns, used in "opt-in" mode
+    "code_mode": False,  # True, or "only"; see "Code Mode"
     "mcp_path": "/mcp",
     "utcp_path": "/utcp",
 }
 ```
 
-All keys are optional.
+All keys are optional. An invalid `mode` or `code_mode` raises `ValueError` at startup.
 
 ## What is discovered
 

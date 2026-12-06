@@ -66,6 +66,11 @@ with `isError: true`:
 }
 ```
 
+### Code Mode
+
+With [Code Mode](code-mode.md) on, `tools/list` also returns `fastbridge_search`
+and `fastbridge_run_code` (and only those with `code_mode="only"`).
+
 ### Forwarded headers
 
 `Authorization`, `Cookie` and `X-API-Key` on the MCP request are copied onto the

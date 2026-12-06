@@ -39,6 +39,8 @@ class ToolSpec:
         free_query: The framework declares no query schema, so accept a
             free-form ``query`` object.
         utcp_callable: Whether a UTCP client could call the endpoint directly.
+        marked: Whether the endpoint carries ``@tool``. Only used to apply
+            ``mode="opt-in"``; see :mod:`fastbridge.selection`.
     """
 
     name: str
@@ -53,6 +55,7 @@ class ToolSpec:
     # UTCP clients call the endpoint directly, not via our middleware.
     # False when that would be rejected (e.g. Django CSRF).
     utcp_callable: bool = True
+    marked: bool = False
 
     # -- helpers -----------------------------------------------------------
     @property

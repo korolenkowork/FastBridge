@@ -1,18 +1,30 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from typing import TypeVar
 
 from litestar import Litestar, Request, Response, get, post
 
+from ..codemode import check_code_mode
 from ..executor import invoke
 from ..protocols import FORWARD_HEADERS, is_json_content_type, mcp_handle, utcp_manual
+from ..selection import check_mode, normalize_patterns, select
 from .discovery import discover
 
 AppT = TypeVar("AppT", bound=Litestar)
 
 
-def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: str = "/utcp") -> AppT:
+def bridge(
+    app: AppT,
+    *,
+    mode: str = "all",
+    include: Iterable[str] | str = (),
+    exclude: Iterable[str] | str = (),
+    code_mode: bool | str = False,
+    mcp_path: str = "/mcp",
+    utcp_path: str = "/utcp",
+) -> AppT:
     """Add `/mcp` and `/utcp` to a Litestar app.
 
     Discovery is lazy (it runs on every request), so endpoints registered after
@@ -20,8 +32,20 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
 
     Args:
         app: The application to bridge.
-        mode: ``"all"`` exposes every endpoint except those marked
-            ``@hidden``. ``"opt-in"`` exposes only endpoints marked ``@tool``.
+        mode: ``"all"`` exposes every endpoint except those marked ``@hidden`` or
+            matched by ``exclude``. ``"opt-in"`` exposes only endpoints marked
+            ``@tool`` or matched by ``include``.
+        include: Patterns for endpoints to expose in ``"opt-in"`` mode, for code
+            you cannot decorate. A pattern is a glob tested against the tool
+            name, the path, or ``"METHOD /path"``: ``"get_item"``,
+            ``"/items/*"``, ``"GET /items/{item_id}"``.
+        exclude: Patterns (same form) for endpoints to hide in either mode.
+            ``@hidden`` does the same from the endpoint's side.
+        code_mode: ``True`` also offers ``fastbridge_search`` and
+            ``fastbridge_run_code`` over MCP, so the model can script many calls.
+            ``"only"`` offers just those two. Scripts can call exactly the
+            endpoints that are exposed. UTCP is unaffected. See
+            [Code Mode](../code-mode.md).
         mcp_path: Where to serve the MCP endpoint (``POST``).
         utcp_path: Where to serve the UTCP manual (``GET``).
 
@@ -29,7 +53,8 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
         ``app``, so the call can be chained.
 
     Raises:
-        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``.
+        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``, or ``code_mode``
+            is not ``False``, ``True`` or ``"only"``.
 
     Example:
         ```python
@@ -37,12 +62,13 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
         bridge(app)
         ```
     """
-    if mode not in ("all", "opt-in"):
-        raise ValueError("mode must be 'all' or 'opt-in'")
+    check_mode(mode)
+    check_code_mode(code_mode)
+    include, exclude = normalize_patterns(include), normalize_patterns(exclude)
     own = {mcp_path, utcp_path}
 
     def tools():
-        return discover(app, mode=mode, exclude_paths=own)
+        return select(discover(app, mode="all", exclude_paths=own), mode=mode, include=include, exclude=exclude)
 
     @get(utcp_path, name="fastbridge_utcp", include_in_schema=False)
     async def utcp(request: Request) -> Response:
@@ -63,7 +89,7 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
         async def call(tool, args):
             return await invoke(app, tool, args, fwd)
 
-        reply = await mcp_handle(tools(), msg, call)
+        reply = await mcp_handle(tools(), msg, call, code_mode=code_mode)
         return Response(None, status_code=202) if reply is None else Response(reply)
 
     app.register(utcp)

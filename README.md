@@ -105,9 +105,36 @@ def delete_item(item_id: int): ...
 bridge(app, mode="opt-in")
 ```
 
+Endpoints you cannot decorate (a third-party router, say) are switched on or off
+with patterns instead. `exclude` works in both modes; `include` switches endpoints
+on in `opt-in` mode:
+
+```python
+bridge(app, exclude=["DELETE *", "/internal/*", "admin_*"])  # all, minus these
+bridge(app, mode="opt-in", include=["get_item", "GET /search"])  # only these (+ @tool)
+```
+
+A pattern is a glob on the tool name, the path, or `"METHOD /path"`. `@hidden` and
+`exclude` always win. Django takes the same keys in `FASTBRIDGE = {...}`.
+
 > **Think before leaving `mode="all"` on.** Every route, including `DELETE` and
 > other state-changing routes, becomes callable by whoever can reach `/mcp`.
 > Prefer `opt-in` for anything real.
+
+### Code Mode
+
+Let the model write one short script that calls many endpoints, instead of one
+round trip per call. Only the script's final value comes back.
+
+```python
+bridge(app, code_mode=True)  # adds fastbridge_search + fastbridge_run_code
+bridge(app, code_mode="only")  # offers only those two
+```
+
+Scripts run in a restricted interpreter (a small subset of Python: no imports, no
+`def`, no arbitrary attributes), with step, call, size and time limits. They can
+call exactly the endpoints you expose, with the caller's credentials. See
+[Code Mode](https://korolenkowork.github.io/FastBridge/code-mode/).
 
 ## How it works
 

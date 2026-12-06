@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TypeVar
 
 from starlette.applications import Starlette
@@ -8,9 +8,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from ..codemode import check_code_mode
 from ..executor import invoke
 from ..ir import ToolSpec
 from ..protocols import FORWARD_HEADERS, is_json_content_type, mcp_handle, utcp_manual
+from ..selection import check_mode, normalize_patterns, select
 from .discovery import discover
 
 AppT = TypeVar("AppT", bound=Starlette)
@@ -23,6 +25,9 @@ def install(
     discover_fn: DiscoverFn,
     *,
     mode: str = "all",
+    include: Iterable[str] | str = (),
+    exclude: Iterable[str] | str = (),
+    code_mode: bool | str = False,
     mcp_path: str = "/mcp",
     utcp_path: str = "/utcp",
 ) -> AppT:
@@ -35,7 +40,20 @@ def install(
     Args:
         app: The application to bridge.
         discover_fn: ``discover_fn(app, mode=..., exclude_paths=...)`` returning tools.
-        mode: ``"all"`` or ``"opt-in"``.
+        mode: ``"all"`` exposes every endpoint except those marked ``@hidden`` or
+            matched by ``exclude``. ``"opt-in"`` exposes only endpoints marked
+            ``@tool`` or matched by ``include``.
+        include: Patterns for endpoints to expose in ``"opt-in"`` mode, for code
+            you cannot decorate. A pattern is a glob tested against the tool
+            name, the path, or ``"METHOD /path"``: ``"get_item"``,
+            ``"/items/*"``, ``"GET /items/{item_id}"``.
+        exclude: Patterns (same form) for endpoints to hide in either mode.
+            ``@hidden`` does the same from the endpoint's side.
+        code_mode: ``True`` also offers ``fastbridge_search`` and
+            ``fastbridge_run_code`` over MCP, so the model can script many calls.
+            ``"only"`` offers just those two. Scripts can call exactly the
+            endpoints that are exposed. UTCP is unaffected. See
+            [Code Mode](../code-mode.md).
         mcp_path: Where to serve the MCP endpoint.
         utcp_path: Where to serve the UTCP manual.
 
@@ -43,14 +61,17 @@ def install(
         ``app``.
 
     Raises:
-        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``.
+        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``, or ``code_mode``
+            is not ``False``, ``True`` or ``"only"``.
     """
-    if mode not in ("all", "opt-in"):
-        raise ValueError("mode must be 'all' or 'opt-in'")
+    check_mode(mode)
+    check_code_mode(code_mode)
+    include, exclude = normalize_patterns(include), normalize_patterns(exclude)
     own = {mcp_path, utcp_path}
 
     def tools() -> list[ToolSpec]:
-        return discover_fn(app, mode=mode, exclude_paths=own)
+        # Discover everything not hidden, then let `select` apply mode/include/exclude.
+        return select(discover_fn(app, mode="all", exclude_paths=own), mode=mode, include=include, exclude=exclude)
 
     async def utcp(request: Request):
         return JSONResponse(utcp_manual(tools(), str(request.base_url)))
@@ -69,7 +90,7 @@ def install(
         async def call(tool, args):
             return await invoke(app, tool, args, fwd)
 
-        reply = await mcp_handle(tools(), msg, call)
+        reply = await mcp_handle(tools(), msg, call, code_mode=code_mode)
         return Response(status_code=202) if reply is None else JSONResponse(reply)
 
     app.router.routes.append(Route(utcp_path, utcp, methods=["GET"], include_in_schema=False))
@@ -77,7 +98,16 @@ def install(
     return app
 
 
-def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: str = "/utcp") -> AppT:
+def bridge(
+    app: AppT,
+    *,
+    mode: str = "all",
+    include: Iterable[str] | str = (),
+    exclude: Iterable[str] | str = (),
+    code_mode: bool | str = False,
+    mcp_path: str = "/mcp",
+    utcp_path: str = "/utcp",
+) -> AppT:
     """Add `/mcp` and `/utcp` to a plain Starlette app.
 
     Discovery is lazy (it runs on every request), so routes added after this call
@@ -86,8 +116,20 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
 
     Args:
         app: The Starlette application to bridge.
-        mode: ``"all"`` exposes every route except those marked ``@hidden``.
-            ``"opt-in"`` exposes only routes marked ``@tool``.
+        mode: ``"all"`` exposes every endpoint except those marked ``@hidden`` or
+            matched by ``exclude``. ``"opt-in"`` exposes only endpoints marked
+            ``@tool`` or matched by ``include``.
+        include: Patterns for endpoints to expose in ``"opt-in"`` mode, for code
+            you cannot decorate. A pattern is a glob tested against the tool
+            name, the path, or ``"METHOD /path"``: ``"get_item"``,
+            ``"/items/*"``, ``"GET /items/{item_id}"``.
+        exclude: Patterns (same form) for endpoints to hide in either mode.
+            ``@hidden`` does the same from the endpoint's side.
+        code_mode: ``True`` also offers ``fastbridge_search`` and
+            ``fastbridge_run_code`` over MCP, so the model can script many calls.
+            ``"only"`` offers just those two. Scripts can call exactly the
+            endpoints that are exposed. UTCP is unaffected. See
+            [Code Mode](../code-mode.md).
         mcp_path: Where to serve the MCP endpoint (``POST``).
         utcp_path: Where to serve the UTCP manual (``GET``).
 
@@ -95,7 +137,8 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
         ``app``, so the call can be chained.
 
     Raises:
-        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``.
+        ValueError: If ``mode`` is not ``"all"`` or ``"opt-in"``, or ``code_mode``
+            is not ``False``, ``True`` or ``"only"``.
 
     Example:
         ```python
@@ -103,4 +146,13 @@ def bridge(app: AppT, *, mode: str = "all", mcp_path: str = "/mcp", utcp_path: s
         bridge(app)
         ```
     """
-    return install(app, discover, mode=mode, mcp_path=mcp_path, utcp_path=utcp_path)
+    return install(
+        app,
+        discover,
+        mode=mode,
+        include=include,
+        exclude=exclude,
+        code_mode=code_mode,
+        mcp_path=mcp_path,
+        utcp_path=utcp_path,
+    )
