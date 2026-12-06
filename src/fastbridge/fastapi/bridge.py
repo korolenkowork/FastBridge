@@ -5,6 +5,7 @@ from typing import TypeVar
 
 from starlette.applications import Starlette
 
+from ..auth import Auth
 from ..starlette.bridge import install
 from .discovery import discover
 
@@ -18,6 +19,7 @@ def bridge(
     include: Iterable[str] | str = (),
     exclude: Iterable[str] | str = (),
     code_mode: bool | str = False,
+    auth: Auth | None = None,
     mcp_path: str = "/mcp",
     utcp_path: str = "/utcp",
 ) -> AppT:
@@ -44,8 +46,11 @@ def bridge(
         code_mode: ``True`` also offers ``fastbridge_search`` and
             ``fastbridge_run_code`` over MCP, so the model can script many calls.
             ``"only"`` offers just those two. Scripts can call exactly the
-            endpoints that are exposed. UTCP is unaffected. See
-            [Code Mode](../code-mode.md).
+            endpoints that are exposed. UTCP is unaffected.
+        auth: An :class:`~fastbridge.auth.Auth` that protects ``/mcp`` and
+            ``/utcp``, such as :class:`~fastbridge.auth.TokenAuth`. Without it
+            both are open. Tools the caller is not allowed to use are hidden
+            from them, including inside Code Mode scripts.
         mcp_path: Where to serve the MCP endpoint (``POST``).
         utcp_path: Where to serve the UTCP manual (``GET``).
 
@@ -69,6 +74,7 @@ def bridge(
         include=include,
         exclude=exclude,
         code_mode=code_mode,
+        auth=auth,
         mcp_path=mcp_path,
         utcp_path=utcp_path,
     )

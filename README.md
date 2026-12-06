@@ -121,6 +121,27 @@ A pattern is a glob on the tool name, the path, or `"METHOD /path"`. `@hidden` a
 > other state-changing routes, becomes callable by whoever can reach `/mcp`.
 > Prefer `opt-in` for anything real.
 
+### Authentication
+
+`/mcp` and `/utcp` are open unless you say otherwise. Use API tokens, one or many,
+each optionally limited to some tools, or describe your own scheme in a class:
+
+```python
+from fastbridge import Auth, Token, TokenAuth
+
+bridge(app, auth=TokenAuth({"k-admin": "admin", "k-ro": Token("reader", allow=["GET *"])}))
+
+
+class MyAuth(Auth):
+    async def authenticate(self, request):
+        return await db.user_for_key(request.headers.get("x-api-key"))  # None -> 401
+
+
+bridge(app, auth=MyAuth())
+```
+
+See [Authentication](https://korolenkowork.github.io/FastBridge/authentication/).
+
 ### Code Mode
 
 Let the model write one short script that calls many endpoints, instead of one

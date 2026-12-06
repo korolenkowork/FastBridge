@@ -16,6 +16,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.test import RequestFactory
 
+from ..auth import AuthError, AuthRequest, authenticate, check_auth, unauthorized_headers
 from ..codemode import check_code_mode
 from ..executor import ToolError, fill_path, split_args
 from ..protocols import FORWARD_HEADERS, is_json_content_type, mcp_handle, utcp_manual
@@ -31,8 +32,9 @@ class BridgeMiddleware:
     control its position; it is async-only and Django adapts it for WSGI.
 
     Configure it with the ``FASTBRIDGE`` setting: ``mode``, ``include``,
-    ``exclude``, ``code_mode``, ``mcp_path`` and ``utcp_path``. The first four
-    mean what they do for the other frameworks' ``bridge()``.
+    ``exclude``, ``code_mode``, ``auth``, ``mcp_path`` and ``utcp_path``. The first
+    five mean what they do for the other frameworks' ``bridge()``; ``auth`` may
+    also be a dotted path to an :class:`~fastbridge.auth.Auth` class or instance.
 
     Raises:
         ValueError: At startup, if ``mode`` or ``code_mode`` has an invalid value.
@@ -49,10 +51,39 @@ class BridgeMiddleware:
         self.include = normalize_patterns(cfg.get("include"))
         self.exclude = normalize_patterns(cfg.get("exclude"))
         self.code_mode = cfg.get("code_mode", False)
+        self.auth = self._load_auth(cfg.get("auth"))
         check_mode(self.mode)
         check_code_mode(self.code_mode)
         self.mcp_path = cfg.get("mcp_path", "/mcp")
         self.utcp_path = cfg.get("utcp_path", "/utcp")
+
+    @staticmethod
+    def _load_auth(value):
+        if isinstance(value, str):  # a dotted path, as Django settings usually refer to classes
+            from django.utils.module_loading import import_string
+
+            value = import_string(value)
+            if isinstance(value, type):
+                value = value()
+        return check_auth(value)
+
+    async def _login(self, request):
+        """-> (Session, None), or (None, the 401/403 response)."""
+        result = await authenticate(
+            self.auth,
+            AuthRequest(
+                headers={k.lower(): v for k, v in request.headers.items()},
+                method=request.method,
+                path=request.path,
+                query={k: request.GET.get(k) for k in request.GET},
+                client=request.META.get("REMOTE_ADDR"),
+            ),
+        )
+        if isinstance(result, AuthError):
+            return None, JsonResponse(
+                {"error": result.message}, status=result.status, headers=unauthorized_headers(result)
+            )
+        return result, None
 
     def _tools(self):
         found = discover_django(mode="all", exclude_paths={self.mcp_path, self.utcp_path})
@@ -60,7 +91,10 @@ class BridgeMiddleware:
 
     async def __call__(self, request):
         if request.path == self.utcp_path and request.method == "GET":
-            return JsonResponse(utcp_manual(self._tools(), request.build_absolute_uri("/")))
+            session, denied = await self._login(request)
+            if denied:
+                return denied
+            return JsonResponse(utcp_manual(session.visible(self._tools()), request.build_absolute_uri("/")))
         if request.path == self.mcp_path:
             if request.method != "POST":
                 return HttpResponse(status=405, headers={"Allow": "POST"})
@@ -68,6 +102,9 @@ class BridgeMiddleware:
         return await self.get_response(request)
 
     async def _mcp(self, request):
+        session, denied = await self._login(request)
+        if denied:
+            return denied
         if not is_json_content_type(request.headers.get("content-type", "")):
             return JsonResponse({"error": "Content-Type must be application/json"}, status=415)
         try:
@@ -76,13 +113,13 @@ class BridgeMiddleware:
             return JsonResponse(
                 {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, status=400
             )
-        fwd = {k: v for k, v in request.headers.items() if k.lower() in FORWARD_HEADERS}
+        fwd = session.upstream({k.lower(): v for k, v in request.headers.items() if k.lower() in FORWARD_HEADERS})
         host = request.get_host()
 
         async def call(tool, args):
             return await self._call(tool, args, fwd, host)
 
-        reply = await mcp_handle(self._tools(), msg, call, code_mode=self.code_mode)
+        reply = await mcp_handle(session.visible(self._tools()), msg, call, code_mode=self.code_mode)
         return HttpResponse(status=202) if reply is None else JsonResponse(reply)
 
     async def _call(self, tool, args, fwd, host):

@@ -28,8 +28,10 @@ allow on the underlying endpoints, no more.
     descriptions and input schemas. Calls are then subject to each endpoint's
     normal auth, but the *catalogue* is public.
 
-If the list itself is sensitive, restrict who can reach those two paths at the
-network or proxy layer, or serve them on an internal-only app.
+To require authentication on both, pass `auth=` to `bridge()`: API tokens (one or
+many, with per-token tool access) or your own scheme. See
+[Authentication](authentication.md). You can also restrict who can reach those two
+paths at the network or proxy layer, or serve them on an internal-only app.
 
 ## Decide what is exposed
 

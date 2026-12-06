@@ -22,6 +22,10 @@
 
 ::: fastbridge.django.apps.FastBridgeConfig
 
+## Authentication
+
+::: fastbridge.auth
+
 ## Selection
 
 ::: fastbridge.selection

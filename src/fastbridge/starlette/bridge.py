@@ -8,6 +8,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from ..auth import Auth, AuthError, AuthRequest, authenticate, check_auth, unauthorized_headers
 from ..codemode import check_code_mode
 from ..executor import invoke
 from ..ir import ToolSpec
@@ -28,6 +29,7 @@ def install(
     include: Iterable[str] | str = (),
     exclude: Iterable[str] | str = (),
     code_mode: bool | str = False,
+    auth: Auth | None = None,
     mcp_path: str = "/mcp",
     utcp_path: str = "/utcp",
 ) -> AppT:
@@ -52,8 +54,11 @@ def install(
         code_mode: ``True`` also offers ``fastbridge_search`` and
             ``fastbridge_run_code`` over MCP, so the model can script many calls.
             ``"only"`` offers just those two. Scripts can call exactly the
-            endpoints that are exposed. UTCP is unaffected. See
-            [Code Mode](../code-mode.md).
+            endpoints that are exposed. UTCP is unaffected.
+        auth: An :class:`~fastbridge.auth.Auth` that protects ``/mcp`` and
+            ``/utcp``, such as :class:`~fastbridge.auth.TokenAuth`. Without it
+            both are open. Tools the caller is not allowed to use are hidden
+            from them, including inside Code Mode scripts.
         mcp_path: Where to serve the MCP endpoint.
         utcp_path: Where to serve the UTCP manual.
 
@@ -66,6 +71,7 @@ def install(
     """
     check_mode(mode)
     check_code_mode(code_mode)
+    auth = check_auth(auth)
     include, exclude = normalize_patterns(include), normalize_patterns(exclude)
     own = {mcp_path, utcp_path}
 
@@ -73,10 +79,32 @@ def install(
         # Discover everything not hidden, then let `select` apply mode/include/exclude.
         return select(discover_fn(app, mode="all", exclude_paths=own), mode=mode, include=include, exclude=exclude)
 
+    async def login(request: Request):
+        """-> (Session, None), or (None, the 401/403 response)."""
+        result = await authenticate(
+            auth,
+            AuthRequest(
+                headers=dict(request.headers),
+                method=request.method,
+                path=request.url.path,
+                query=dict(request.query_params),
+                client=request.client.host if request.client else None,
+            ),
+        )
+        if isinstance(result, AuthError):
+            return None, JSONResponse({"error": result.message}, result.status, unauthorized_headers(result))
+        return result, None
+
     async def utcp(request: Request):
-        return JSONResponse(utcp_manual(tools(), str(request.base_url)))
+        session, denied = await login(request)
+        if denied:
+            return denied
+        return JSONResponse(utcp_manual(session.visible(tools()), str(request.base_url)))
 
     async def mcp(request: Request):
+        session, denied = await login(request)
+        if denied:
+            return denied
         if not is_json_content_type(request.headers.get("content-type", "")):
             return JSONResponse({"error": "Content-Type must be application/json"}, 415)
         try:
@@ -85,12 +113,12 @@ def install(
             return JSONResponse(
                 {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, 400
             )
-        fwd = {k: v for k, v in request.headers.items() if k in FORWARD_HEADERS}
+        fwd = session.upstream({k: v for k, v in request.headers.items() if k in FORWARD_HEADERS})
 
         async def call(tool, args):
             return await invoke(app, tool, args, fwd)
 
-        reply = await mcp_handle(tools(), msg, call, code_mode=code_mode)
+        reply = await mcp_handle(session.visible(tools()), msg, call, code_mode=code_mode)
         return Response(status_code=202) if reply is None else JSONResponse(reply)
 
     app.router.routes.append(Route(utcp_path, utcp, methods=["GET"], include_in_schema=False))
@@ -105,6 +133,7 @@ def bridge(
     include: Iterable[str] | str = (),
     exclude: Iterable[str] | str = (),
     code_mode: bool | str = False,
+    auth: Auth | None = None,
     mcp_path: str = "/mcp",
     utcp_path: str = "/utcp",
 ) -> AppT:
@@ -128,8 +157,11 @@ def bridge(
         code_mode: ``True`` also offers ``fastbridge_search`` and
             ``fastbridge_run_code`` over MCP, so the model can script many calls.
             ``"only"`` offers just those two. Scripts can call exactly the
-            endpoints that are exposed. UTCP is unaffected. See
-            [Code Mode](../code-mode.md).
+            endpoints that are exposed. UTCP is unaffected.
+        auth: An :class:`~fastbridge.auth.Auth` that protects ``/mcp`` and
+            ``/utcp``, such as :class:`~fastbridge.auth.TokenAuth`. Without it
+            both are open. Tools the caller is not allowed to use are hidden
+            from them, including inside Code Mode scripts.
         mcp_path: Where to serve the MCP endpoint (``POST``).
         utcp_path: Where to serve the UTCP manual (``GET``).
 
@@ -153,6 +185,7 @@ def bridge(
         include=include,
         exclude=exclude,
         code_mode=code_mode,
+        auth=auth,
         mcp_path=mcp_path,
         utcp_path=utcp_path,
     )

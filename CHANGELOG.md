@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Authentication for `/mcp` and `/utcp`: `bridge(app, auth=...)` (Django: `FASTBRIDGE["auth"]`).
+  `TokenAuth` takes one or many API tokens, optionally with per-token tool access
+  (`Token(name, allow=, deny=)`). Subclass `Auth` to describe your own scheme: `authenticate`
+  (sync or async), `allows` per tool, `upstream_headers`, `forward_credentials`.
 - `exclude=` and `include=` on every `bridge()` (and `FASTBRIDGE["exclude"]` /
   `["include"]` for Django): switch endpoints off, or on in `opt-in` mode, by
   tool name, path or `"METHOD /path"` glob, without touching the endpoint. Both modes

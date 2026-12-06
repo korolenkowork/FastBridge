@@ -33,6 +33,7 @@ FASTBRIDGE = {
     "exclude": ["DELETE *", "/internal/*"],  # patterns: see "Choosing what is exposed"
     "include": [],  # patterns, used in "opt-in" mode
     "code_mode": False,  # True, or "only"; see "Code Mode"
+    "auth": None,  # an Auth instance or a dotted path; see "Authentication"
     "mcp_path": "/mcp",
     "utcp_path": "/utcp",
 }
