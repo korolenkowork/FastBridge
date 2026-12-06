@@ -12,6 +12,7 @@ pip install "fastbridge[fastapi]"     # FastAPI
 pip install "fastbridge[starlette]"   # plain Starlette
 pip install "fastbridge[django]"      # Django
 pip install "fastbridge[litestar]"    # Litestar
+pip install "fastbridge[flask]"       # Flask
 ```
 
 ### poetry
@@ -96,8 +97,26 @@ Python 3.10 or newer. The tested range of each framework is in
     bridge(app)
     ```
 
+=== "Flask"
+
+    ```python
+    from flask import Flask
+    from fastbridge.flask import bridge
+
+    app = Flask(__name__)
+
+
+    @app.get("/items/<int:item_id>")
+    def get_item(item_id):
+        """Fetch one item by id."""
+        return {"id": item_id}
+
+
+    bridge(app)
+    ```
+
 The framework-specific pages cover [FastAPI](fastapi.md), [Starlette](starlette.md),
-[Django](django.md) and [Litestar](litestar.md) in detail.
+[Flask](flask.md), [Django](django.md) and [Litestar](litestar.md) in detail.
 
 ## 2. Look at what was generated
 

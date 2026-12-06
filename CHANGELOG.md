@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Flask support: `from fastbridge.flask import bridge` (`pip install "fastbridge[flask]"`, Flask 3.0 or newer).
+  Routes, blueprints, `MethodView` classes and typed path converters are discovered; calls
+  run through the app's own WSGI stack. Takes the same `mode`, `include`, `exclude`,
+  `code_mode` and `auth` as the other adapters.
 - Authentication for `/mcp` and `/utcp`: `bridge(app, auth=...)` (Django: `FASTBRIDGE["auth"]`).
   `TokenAuth` takes one or many API tokens, optionally with per-token tool access
   (`Token(name, allow=, deny=)`). Subclass `Auth` to describe your own scheme: `authenticate`

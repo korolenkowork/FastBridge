@@ -25,7 +25,7 @@ def get_item(item_id: int):
 bridge(app)  # adds POST /mcp and GET /utcp
 ```
 
-Works with **FastAPI**, **Starlette**, **Django** and **Litestar**.
+Works with **FastAPI**, **Starlette**, **Flask**, **Django** and **Litestar**.
 
 📖 **Documentation: <https://korolenkowork.github.io/FastBridge/>**
 
@@ -36,6 +36,7 @@ pip install "fastbridge[fastapi]"     # FastAPI
 pip install "fastbridge[starlette]"   # plain Starlette
 pip install "fastbridge[django]"      # Django
 pip install "fastbridge[litestar]"    # Litestar
+pip install "fastbridge[flask]"       # Flask
 ```
 
 ```bash
@@ -72,6 +73,7 @@ Each framework has its own subpackage; nothing framework-specific leaks into the
 from fastbridge.fastapi import bridge  # FastAPI
 from fastbridge.starlette import bridge  # plain Starlette
 from fastbridge.litestar import bridge  # Litestar
+from fastbridge.flask import bridge  # Flask
 
 bridge(app)
 ```
@@ -171,11 +173,11 @@ the details.
 
 ## Framework coverage
 
-| | FastAPI | Starlette | Litestar | Django |
-|---|---|---|---|---|
-| Input schema | full (OpenAPI) | path params only | full (OpenAPI) | path params only |
-| Query params | declared | free-form `query` object | declared | free-form `query` object |
-| Request body | declared | free-form `body` object | declared | free-form `body` object |
+| | FastAPI | Starlette | Flask | Litestar | Django |
+|---|---|---|---|---|---|
+| Input schema | full (OpenAPI) | path params only | path params only | full (OpenAPI) | path params only |
+| Query params | declared | free-form `query` object | free-form `query` object | declared | free-form `query` object |
+| Request body | declared | free-form `body` object | free-form `body` object | declared | free-form `body` object |
 
 Where a framework declares no schema, MCP tools accept an optional free-form
 `query` object and, for `POST`/`PUT`/`PATCH`, a free-form `body` object. UTCP
@@ -203,6 +205,7 @@ omits `query`, because its HTTP template cannot express an arbitrary query strin
 | Starlette | 0.36.3 | 1.10.0 |
 | FastAPI | 0.110 | 0.165.0 |
 | Django | 4.2 | 6.1.3 |
+| Flask | 3.0 | 3.1.3 |
 | Litestar | 2.4 | 2.25.0 |
 
 CI runs the suite against the exact minimums and maximums on every change, and

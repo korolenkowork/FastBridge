@@ -19,7 +19,7 @@ def get_item(item_id: int):
 bridge(app)  # adds POST /mcp and GET /utcp
 ```
 
-Supported frameworks: **FastAPI**, **Starlette**, **Django** and **Litestar**.
+Supported frameworks: **FastAPI**, **Starlette**, **Flask**, **Django** and **Litestar**.
 
 ```bash
 pip install "fastbridge[fastapi]"
@@ -69,5 +69,5 @@ routes, and the docs say exactly what that does and does not cover.
 - **[MCP and UTCP](protocols.md)**: what each endpoint serves.
 - **[Security](security.md)**: what the endpoints do and do not protect.
 - **[FastAPI](fastapi.md)** / **[Starlette](starlette.md)** / **[Django](django.md)** /
-  **[Litestar](litestar.md)**: framework specifics.
+  **[Litestar](litestar.md)**, **[Flask](flask.md)**: framework specifics.
 - **[Compatibility](compatibility.md)**: tested versions and how they are verified.

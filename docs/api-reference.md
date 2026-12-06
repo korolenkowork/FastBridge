@@ -12,6 +12,10 @@
 
 ::: fastbridge.starlette.bridge.bridge
 
+## Flask
+
+::: fastbridge.flask.bridge.bridge
+
 ## Litestar
 
 ::: fastbridge.litestar.bridge.bridge

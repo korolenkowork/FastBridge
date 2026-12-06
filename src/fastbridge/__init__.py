@@ -7,6 +7,7 @@ adapter lives in its own subpackage and is imported explicitly:
 - ``fastbridge.fastapi`` (built on the Starlette adapter, adds OpenAPI schemas)
 - ``fastbridge.django``
 - ``fastbridge.litestar``
+- ``fastbridge.flask``
 """
 
 from .auth import Auth, AuthError, AuthRequest, Token, TokenAuth

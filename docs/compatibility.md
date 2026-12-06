@@ -12,10 +12,11 @@ is inferred from changelogs.
 | **Starlette** | 0.36.3 | **1.10.0** |
 | **FastAPI** | 0.110 | **0.165.0** |
 | **Django** | 4.2 | **6.1.3** |
+| **Flask** | 3.0 | **3.1.3** |
 | **Litestar** | 2.4 | **2.25.0** |
 
 Only `httpx` is required. Each framework is an optional extra
-(`fastbridge[fastapi]`, `[starlette]`, `[django]`, `[litestar]`), so installing
+(`fastbridge[fastapi]`, `[starlette]`, `[flask]`, `[django]`, `[litestar]`), so installing
 FastBridge never pulls in a framework you do not use.
 
 !!! note "Protocol clients"

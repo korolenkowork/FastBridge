@@ -23,6 +23,7 @@ env:
   CEILING_FASTAPI: "0.165.0"
   CEILING_DJANGO: "6.1.3"
   CEILING_LITESTAR: "2.25.0"
+  CEILING_FLASK: "3.1.3"
 
 jobs:
   lint:
@@ -90,6 +91,10 @@ jobs:
             python-version: "3.12"
             pins: '"django==4.2.*"'
             watch: "django"
+          - name: flask 3.0
+            python-version: "3.12"
+            pins: '"flask==3.0.0"'
+            watch: "flask"
           - name: litestar 2.4
             python-version: "3.12"
             # Litestar's old TestClient uses the httpx `app=` shortcut that
@@ -125,13 +130,14 @@ jobs:
             "starlette==${CEILING_STARLETTE}" \
             "fastapi==${CEILING_FASTAPI}" \
             "django==${CEILING_DJANGO}" \
-            "litestar==${CEILING_LITESTAR}"
+            "litestar==${CEILING_LITESTAR}" \
+            "flask==${CEILING_FLASK}"
       - name: Confirm the pins actually took
         run: |
-          pip list | grep -iE "^(starlette|fastapi|django|litestar) "
+          pip list | grep -iE "^(starlette|fastapi|django|litestar|flask) "
           python - <<'PY'
           import importlib.metadata as md, os, sys
-          for pkg in ("starlette", "fastapi", "django", "litestar"):
+          for pkg in ("starlette", "fastapi", "django", "litestar", "flask"):
               want, got = os.environ[f"CEILING_{pkg.upper()}"], md.version(pkg)
               if want != got:
                   sys.exit(f"{pkg}: pinned {want} but resolved {got}")
@@ -162,6 +168,9 @@ jobs:
           - extra: litestar
             allowed: "litestar"
             tests: tests/test_litestar.py
+          - extra: flask
+            allowed: "flask"
+            tests: tests/test_flask.py
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -171,7 +180,7 @@ jobs:
       - run: pip install -e ".[${{ matrix.extra }}]" pytest pyyaml httpx2
       - name: Assert no other framework came along
         run: |
-          for pkg in starlette fastapi django litestar; do
+          for pkg in starlette fastapi django litestar flask; do
             case " ${{ matrix.allowed }} " in *" $pkg "*) continue ;; esac
             if pip show "$pkg" >/dev/null 2>&1; then
               echo "::error::$pkg is installed but fastbridge[${{ matrix.extra }}] must not need it"
@@ -179,7 +188,7 @@ jobs:
             fi
           done
       - name: The core imports no framework
-        run: python -c "import fastbridge, fastbridge.protocols, sys; assert not [m for m in ('starlette','fastapi','django','litestar') if m in sys.modules]"
+        run: python -c "import fastbridge, fastbridge.protocols, sys; assert not [m for m in ('starlette','fastapi','django','litestar','flask') if m in sys.modules]"
       - name: Run this framework's tests
         run: pytest -q ${{ matrix.tests }} tests/test_package.py
 
@@ -213,12 +222,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: pip install -e ".[fastapi,django,litestar]" pytest pyyaml httpx2
+      - run: pip install -e ".[fastapi,django,litestar,flask]" pytest pyyaml httpx2
       - name: Upgrade to the latest releases
-        run: pip install --upgrade starlette fastapi django litestar
+        run: pip install --upgrade starlette fastapi django litestar flask
       - name: Report drift from the frozen ceiling
         run: |
-          for pkg in starlette fastapi django litestar; do
+          for pkg in starlette fastapi django litestar flask; do
             latest=$(python -c "import importlib.metadata as m; print(m.version('$pkg'))")
             var="CEILING_$(echo $pkg | tr a-z A-Z)"
             echo "$pkg: latest $latest, frozen ${!var}"

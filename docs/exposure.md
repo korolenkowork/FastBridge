@@ -102,6 +102,7 @@ compose with any other decorator.
 |---|---|---|
 | FastAPI | `@tool`, `@hidden` under `@app.get(...)` | `bridge(app, mode="opt-in", include=..., exclude=...)` |
 | Starlette | `@tool`, `@hidden` on the endpoint function | `bridge(app, mode="opt-in", include=..., exclude=...)` |
+| Flask | `@tool`, `@hidden` under `@app.get(...)` | `bridge(app, mode="opt-in", include=..., exclude=...)` |
 | Litestar | `@tool`, `@hidden` under `@get(...)` | `bridge(app, mode="opt-in", include=..., exclude=...)` |
 | Django | `@tool`, `@hidden` on the view (function, or the class for class-based views) | `FASTBRIDGE = {"mode": "opt-in", "include": [...], "exclude": [...]}` |
 

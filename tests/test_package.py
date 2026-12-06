@@ -19,7 +19,7 @@ except ModuleNotFoundError:  # Python 3.10
 import fastbridge
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAMEWORKS = ("starlette", "fastapi", "django", "litestar")
+FRAMEWORKS = ("starlette", "fastapi", "django", "litestar", "flask")
 
 
 def _run(code: str) -> subprocess.CompletedProcess[str]:
@@ -56,9 +56,10 @@ def test_core_imports_no_web_framework():
 @pytest.mark.parametrize(
     ("adapter", "needs", "must_not_load"),
     [
-        ("fastbridge.starlette", "starlette", ("django", "litestar", "fastapi")),
-        ("fastbridge.fastapi", "fastapi", ("django", "litestar")),
-        ("fastbridge.litestar", "litestar", ("django", "starlette", "fastapi")),
+        ("fastbridge.starlette", "starlette", ("django", "litestar", "fastapi", "flask")),
+        ("fastbridge.fastapi", "fastapi", ("django", "litestar", "flask")),
+        ("fastbridge.litestar", "litestar", ("django", "starlette", "fastapi", "flask")),
+        ("fastbridge.flask", "flask", ("django", "litestar", "starlette", "fastapi")),
     ],
 )
 def test_an_adapter_does_not_import_unrelated_frameworks(adapter, needs, must_not_load):
@@ -78,7 +79,7 @@ def test_the_django_adapter_does_not_import_other_frameworks():
         "from django.conf import settings\n"
         "settings.configure()\n"
         "import fastbridge.django.discovery\n"
-        "loaded = [m for m in ('starlette', 'fastapi', 'litestar') if m in sys.modules]\n"
+        "loaded = [m for m in ('starlette', 'fastapi', 'litestar', 'flask') if m in sys.modules]\n"
         "assert not loaded, loaded"
     )
     assert result.returncode == 0, result.stderr

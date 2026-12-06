@@ -1,5 +1,5 @@
 site_name: FastBridge
-site_description: Expose FastAPI, Starlette, Django and Litestar endpoints as MCP and UTCP tools with one line.
+site_description: Expose FastAPI, Starlette, Flask, Django and Litestar endpoints as MCP and UTCP tools with one line.
 site_url: https://korolenkowork.github.io/FastBridge/
 repo_url: https://github.com/korolenkowork/FastBridge
 repo_name: FastBridge
@@ -42,6 +42,7 @@ nav:
       - FastAPI: fastapi.md
       - Starlette: starlette.md
       - Django: django.md
+      - Flask: flask.md
       - Litestar: litestar.md
   - Compatibility: compatibility.md
   - API reference: api-reference.md
