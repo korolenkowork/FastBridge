@@ -13,6 +13,6 @@ adapter lives in its own subpackage and is imported explicitly:
 from .auth import Auth, AuthError, AuthRequest, Token, TokenAuth
 from .decorators import hidden, tool
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = ["Auth", "AuthError", "AuthRequest", "Token", "TokenAuth", "__version__", "hidden", "tool"]
